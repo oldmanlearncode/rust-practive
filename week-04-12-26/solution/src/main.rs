@@ -1,0 +1,85 @@
+use rust_week_04_12_26::*;
+
+fn main() {
+    assert_eq!(scalar_len(""), 0);
+    assert_eq!(scalar_len("Đỏ🦀"), 3);
+    assert_eq!(scalar_len("e\u{301}"), 2);
+    assert_eq!(scalar_len(" A "), 3);
+    assert!(collapse_runs(vec![]).is_empty());
+    assert_eq!(collapse_runs(vec!["A".into(),"A".into(),"B".into(),"A".into()]),
+        vec!["A".to_string(),"B".to_string(),"A".to_string()]);
+    assert_eq!(collapse_runs(vec!["".into(),"".into()," ".into(),"🦀".into(),"🦀".into()]),
+        vec!["".to_string()," ".to_string(),"🦀".to_string()]);
+    assert!(matches!(length_change(3,5), LengthChange::Grew {by:2}));
+    assert!(matches!(length_change(5,0), LengthChange::Shrank {by:5}));
+    assert!(matches!(length_change(0,0), LengthChange::Equal {len:0}));
+    assert!(matches!(length_change(usize::MAX,usize::MAX), LengthChange::Equal {len:usize::MAX}));
+    assert!(matches!(length_change(0,usize::MAX), LengthChange::Grew {by:usize::MAX}));
+    assert!(matches!(length_change(usize::MAX,0), LengthChange::Shrank {by:usize::MAX}));
+    let mut d=Draft::new();
+    assert_eq!(d.text(),"");
+    assert!(d.history().is_empty());
+    assert!(d.history_lengths().is_empty());
+    assert!(matches!(d.undo(),Err(EditError::NoHistory)));
+    assert!(matches!(d.change_to(String::new()),Ok(false)));
+    assert!(d.history().is_empty());
+    assert!(matches!(d.change_to("A".into()),Ok(true)));
+    assert!(matches!(d.change_to("B".into()),Ok(true)));
+    assert!(matches!(d.change_to("🦀".into()),Ok(true)));
+    assert_eq!(d.text(),"🦀");
+    assert_eq!(d.history(),&[String::new(),"A".to_string(),"B".to_string()]);
+    let snapshot=d.history().to_vec(); // Harness snapshot, không cho phép clone trong implementation.
+    let counts=d.history_lengths();
+    assert_eq!(counts.len(),2);
+    assert_eq!(counts.get(&0),Some(&1));
+    assert_eq!(counts.get(&1),Some(&2));
+    assert!(matches!(d.preview_change("Đỏ🦀"),LengthChange::Grew {by:2}));
+    assert!(matches!(d.preview_change(""),LengthChange::Shrank {by:1}));
+    assert!(matches!(d.preview_change("Z"),LengthChange::Equal {len:1}));
+    assert!(matches!(d.change_to("C".into()),Err(EditError::HistoryFull)));
+    assert!(matches!(d.change_to("🦀".into()),Ok(false)));
+    assert!(matches!(d.change_to("🦀".repeat(21)),Err(EditError::TooLong)));
+    assert_eq!(d.text(),"🦀");
+    assert_eq!(d.history(),snapshot.as_slice());
+    assert_eq!(d.history_lengths(),counts);
+    assert!(d.undo().is_ok());
+    assert_eq!(d.text(),"B");
+    assert_eq!(d.history(),&[String::new(),"A".to_string()]);
+    assert!(matches!(d.change_to("C".into()),Ok(true)));
+    assert_eq!(d.text(),"C");
+    assert_eq!(d.history(),snapshot.as_slice());
+    assert!(d.undo().is_ok());
+    assert_eq!(d.text(),"B");
+    assert!(d.undo().is_ok());
+    assert_eq!(d.text(),"A");
+    assert!(d.undo().is_ok());
+    assert_eq!(d.text(),"");
+    assert!(matches!(d.undo(),Err(EditError::NoHistory)));
+    assert_eq!(d.text(),"");
+    assert!(d.history().is_empty());
+    assert_eq!(snapshot.len(),3);
+    assert_eq!(counts.get(&1),Some(&2));
+    assert!(d.history_lengths().is_empty());
+
+    let twenty="🦀".repeat(20);
+    assert!(matches!(d.change_to(twenty.clone()),Ok(true)));
+    assert_eq!(d.text(),twenty.as_str());
+    let before=d.history().to_vec();
+    assert!(matches!(d.change_to(format!(" {twenty}")),Err(EditError::TooLong)));
+    assert_eq!(d.text(),twenty.as_str());
+    assert_eq!(d.history(),before.as_slice());
+    assert!(d.undo().is_ok());
+    let combined="e\u{301}".repeat(10);
+    assert!(matches!(d.change_to(combined.clone()),Ok(true)));
+    assert_eq!(d.text(),combined.as_str());
+    assert!(matches!(d.change_to("e\u{301}".repeat(11)),Err(EditError::TooLong)));
+    assert_eq!(d.text(),combined.as_str());
+    assert!(d.undo().is_ok());
+    assert!(matches!(d.change_to(" \n ".into()),Ok(true)));
+    assert_eq!(d.text()," \n ");
+    assert!(matches!(d.change_to(String::new()),Ok(true)));
+    assert_eq!(d.text(),"");
+    assert!(d.undo().is_ok());
+    assert_eq!(d.text()," \n ");
+    println!("Tất cả case đã pass — có thể nộp review.");
+}
